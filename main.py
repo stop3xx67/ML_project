@@ -40,7 +40,7 @@ def get_info():
     return data
 
 
-@app.get("/dataset/split-info"):
+@app.get("/dataset/split-info")
 def get_split_info():
     data = {
         'train_size': X_train.shape[0],
@@ -48,3 +48,5 @@ def get_split_info():
         'train_churn_distribution': y_train.value_counts(normalize=True).to_dict(), 
         'test_churn_distribution': y_test.value_counts(normalize=True).to_dict()
         }
+
+    return data
