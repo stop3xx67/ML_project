@@ -3,9 +3,11 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from preprocessing import NUMERICAL_FEATURES, CATEGORICAL_FEATURES
 from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
+from sklearn.ensemble import RandomForestClassifier
+from schemas import TrainingConfigChurn
 
 
-def train_churn_model(X_train, y_train):
+def train_churn_model(X_train, y_train, config: TrainingConfigChurn):
     preprocessor = ColumnTransformer(
         transformers=[
             ('num', StandardScaler(), NUMERICAL_FEATURES),
@@ -13,10 +15,16 @@ def train_churn_model(X_train, y_train):
         ]
     )
 
+    if config.model_type == 'logreg':
+        classifier = LogisticRegression
+    elif config.model_type == 'random_forest':
+        classifier = RandomForestClassifier
+
+
     pipeline = Pipeline(
         steps=[
             ('preprocessor', preprocessor),
-            ('classifier', LogisticRegression())
+            ('classifier', classifier(**config.hyperparameters))
         ]
     )
 

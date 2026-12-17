@@ -1,4 +1,5 @@
 from pydantic import BaseModel
+from typing import Any, Literal
 
 
 class FeatureVectorChurn(BaseModel):
@@ -43,3 +44,9 @@ class PredictionResponseChurn(BaseModel):
                 }
             }
         }
+
+
+class TrainingConfigChurn(BaseModel):
+    model_type: Literal['logreg', 'random_forest']
+    hyperparameters: dict[str, Any]
+    

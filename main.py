@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from schemas import FeatureVectorChurn, PredictionResponseChurn
+from schemas import FeatureVectorChurn, PredictionResponseChurn, TrainingConfigChurn
 
 from dataset import load_dataset
 from preprocessing import prepare_data, split_data
@@ -12,6 +12,7 @@ from models.model_storage import save_churn_model, load_churn_model
 from datetime import datetime
 
 import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
 
 
 
@@ -99,11 +100,15 @@ def get_split_info():
 
 
 @app.post("/model/train")
-def train_model():
+def train_model(config: TrainingConfigChurn):
     if X_train is None or y_train is None or X_train.empty or y_train.empty:
         raise HTTPException(status_code=400, detail="Training data not available.")
 
-    model = train_churn_model(X_train, y_train)
+    model = train_churn_model(
+        X_train,
+        y_train, 
+        config
+        )
     
     prediction = model.predict(X_test)
 
@@ -118,7 +123,9 @@ def train_model():
     model_data = {
         'model': model,
         'metrics': metrics,
-        'trained_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        'trained_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'model_type': config.model_type,
+        'hyperparameters': config.hyperparameters,
         }
 
     save_churn_model(model_data, "models/churn_model.joblib")
@@ -129,11 +136,14 @@ def train_model():
 
 @app.get("/model/status")
 def get_model_info():
+    data = app.state.model_data or {}
 
     model_info = {
-        'model_status': app.state.model_data is not None,
-        'trained_at': app.state.model_data['trained_at'] if app.state.model_data is not None else None,
-        'metrics': app.state.model_data['metrics'] if app.state.model_data is not None else None
-        }
+        "model_status": app.state.model_data is not None,
+        "trained_at": data.get("trained_at"),
+        "metrics": data.get("metrics"),
+        "model_type": data.get("model_type"),
+        "hyperparameters": data.get("hyperparameters")
+    }
 
     return model_info
