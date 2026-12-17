@@ -2,10 +2,15 @@ from fastapi import FastAPI
 from schemas import FeatureVectorChurn
 
 from dataset import load_dataset
+from preprocessing import prepare_data, split_data
+
 
 
 app = FastAPI()
 df = load_dataset("data/churn_dataset (2).csv")
+
+X, y = prepare_data(df)
+X_train, X_test, y_train, y_test = split_data(X, y)
 
 
 @app.get("/")
@@ -33,3 +38,13 @@ def get_info():
         }
 
     return data
+
+
+@app.get("/dataset/split-info"):
+def get_split_info():
+    data = {
+        'train_size': X_train.shape[0],
+        'test_size': X_test.shape[0],
+        'train_churn_distribution': y_train.value_counts(normalize=True).to_dict(), 
+        'test_churn_distribution': y_test.value_counts(normalize=True).to_dict()
+        }
