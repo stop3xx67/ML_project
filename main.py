@@ -8,9 +8,15 @@ from training import train_churn_model
 from sklearn.metrics import f1_score, accuracy_score
 from fastapi import HTTPException
 
+from models.model_storage import save_churn_model, load_churn_model
+from datetime import datetime
+
 
 
 app = FastAPI()
+
+app.state.model_data = load_churn_model("models/churn_model.joblib")
+
 df = load_dataset("data/churn_dataset (2).csv")
 
 X, y = prepare_data(df)
@@ -73,4 +79,25 @@ def train_model():
         'f1': f1
         }
 
+    model_data = {
+        'model': model,
+        'metrics': metrics,
+        'trained_at': datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        }
+
+    save_churn_model(model_data, "models/churn_model.joblib")
+    app.state.model_data = model_data
+
     return metrics
+
+
+@app.get("/model/status")
+def get_model_info():
+
+    model_info = {
+        'model_status': app.state.model_data is not None,
+        'trained_at': app.state.model_data['trained_at'] if app.state.model_data is not None else None,
+        'metrics': app.state.model_data['metrics'] if app.state.model_data is not None else None
+        }
+
+    return model_info
