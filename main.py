@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from schemas import FeatureVectorChurn
+from schemas import FeatureVectorChurn, PredictionResponseChurn
 
 from dataset import load_dataset
 from preprocessing import prepare_data, split_data
@@ -10,6 +10,8 @@ from fastapi import HTTPException
 
 from models.model_storage import save_churn_model, load_churn_model
 from datetime import datetime
+
+import pandas as pd
 
 
 
@@ -28,9 +30,43 @@ def first_task():
     return {"message": "ml churn service is running"}
 
 
-@app.post("/predict")
-def predict(data: FeatureVectorChurn):
-    return data
+@app.post("/predict", response_model=PredictionResponseChurn | list[PredictionResponseChurn])
+def predict(data: FeatureVectorChurn | list[FeatureVectorChurn]):
+    model_data = app.state.model_data
+
+    if model_data is None:
+        raise HTTPException(status_code=503, detail="Model not loaded")
+
+    model = model_data['model']
+
+    is_single = isinstance(data, FeatureVectorChurn)
+
+    if is_single:
+        data = [data]
+
+    data = [item.model_dump() for item in data]
+
+    if not data:
+        raise HTTPException(status_code=422, detail="Empty data")
+
+    df = pd.DataFrame(data)
+
+    prediction = model.predict(df)
+    probabilities = model.predict_proba(df)
+
+    res = []
+
+    for pred, probability in zip(prediction, probabilities):
+        res.append(
+            PredictionResponseChurn(
+                prediction=pred,
+                probabilities=probability.tolist()
+                )
+            )
+
+    if is_single:
+        return res[0]
+    return res
 
 
 @app.get("/dataset/preview")
