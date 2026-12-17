@@ -4,6 +4,10 @@ from schemas import FeatureVectorChurn
 from dataset import load_dataset
 from preprocessing import prepare_data, split_data
 
+from training import train_churn_model
+from sklearn.metrics import f1_score, accuracy_score
+from fastapi import HTTPException
+
 
 
 app = FastAPI()
@@ -50,3 +54,23 @@ def get_split_info():
         }
 
     return data
+
+
+@app.post("/model/train")
+def train_model():
+    if X_train is None or y_train is None or X_train.empty or y_train.empty:
+        raise HTTPException(status_code=400, detail="Training data not available.")
+
+    model = train_churn_model(X_train, y_train)
+    
+    prediction = model.predict(X_test)
+
+    accuracy = accuracy_score(y_test, prediction)
+    f1 = f1_score(y_test, prediction)
+
+    metrics = {
+        'accuracy': accuracy,
+        'f1': f1
+        }
+
+    return metrics
