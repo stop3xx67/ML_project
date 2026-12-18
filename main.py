@@ -13,6 +13,7 @@ from datetime import datetime
 
 import pandas as pd
 from sklearn.ensemble import RandomForestClassifier
+import numpy as np
 
 
 
@@ -20,10 +21,13 @@ app = FastAPI()
 
 app.state.model_data = load_churn_model("models/churn_model.joblib")
 
-df = load_dataset("data/churn_dataset (2).csv")
+try:
+    df = load_dataset("data/churn_dataset (2).csv")
+    X, y = prepare_data(df)
+    X_train, X_test, y_train, y_test = split_data(X, y)
 
-X, y = prepare_data(df)
-X_train, X_test, y_train, y_test = split_data(X, y)
+except FileNotFoundError:
+    raise HTTPException(status_code=500, detail="Dataset not found")
 
 
 @app.get("/")
@@ -47,10 +51,9 @@ def predict(data: FeatureVectorChurn | list[FeatureVectorChurn]):
 
     data = [item.model_dump() for item in data]
 
-    if not data:
-        raise HTTPException(status_code=422, detail="Empty data")
+    df = pd.DataFrame(data).replace({None: np.nan})
 
-    df = pd.DataFrame(data)
+    df = df[model.feature_names_in_.tolist()]
 
     prediction = model.predict(df)
     probabilities = model.predict_proba(df)
@@ -147,3 +150,18 @@ def get_model_info():
     }
 
     return model_info
+
+
+@app.get("/model/schema")
+def get_features():
+    schema = FeatureVectorChurn.model_json_schema()
+
+    res = dict()
+
+    for key, value in schema['properties'].items():
+        if 'anyOf' in value:
+            res[key] = [item['type'] for item in value['anyOf']]
+        else:
+            res[key] = [value['type']]
+
+    return res  

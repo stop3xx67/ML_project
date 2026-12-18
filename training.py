@@ -5,13 +5,29 @@ from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.ensemble import RandomForestClassifier
 from schemas import TrainingConfigChurn
+from sklearn.impute import SimpleImputer
 
 
 def train_churn_model(X_train, y_train, config: TrainingConfigChurn):
+    numerical_pipeline = Pipeline(
+        steps=[
+            ('imputer', SimpleImputer(strategy='median')),
+            ('scaler', StandardScaler())
+        ]
+    )
+
+    categorial_features = Pipeline(
+        steps=[
+            ('imputer', SimpleImputer(strategy='most_frequent')),
+            ('encoder', OneHotEncoder(handle_unknown='ignore'))
+        ]
+
+        )
+
     preprocessor = ColumnTransformer(
         transformers=[
-            ('num', StandardScaler(), NUMERICAL_FEATURES),
-            ('cat', OneHotEncoder(handle_unknown='ignore'), CATEGORICAL_FEATURES)
+            ('num', numerical_pipeline, NUMERICAL_FEATURES),
+            ('cat', categorial_features, CATEGORICAL_FEATURES)
         ]
     )
 
