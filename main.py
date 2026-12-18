@@ -19,9 +19,13 @@ from fastapi.responses import JSONResponse
 from fastapi import Request
 
 from fastapi.exceptions import RequestValidationError
+from typing import Literal
 
 
 app = FastAPI()
+
+app.state.model_data = load_churn_model("models/churn_model.joblib")
+app.state.history = []
 
 
 @app.exception_handler(HTTPException)
@@ -79,8 +83,6 @@ def preparation_exception_hander(request: Request, exc: DataPreparationError):
         content=error.model_dump()
         )
 
-
-app.state.model_data = load_churn_model("models/churn_model.joblib")
 
 def get_dataset():
     try:
@@ -301,8 +303,17 @@ def train_model(config: TrainingConfigChurn):
         'hyperparameters': config.hyperparameters,
         }
 
+    model_config = {
+        'timestamp': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        'model_type': config.model_type,
+        'hyperparameters': config.hyperparameters,
+        'metrics': metrics
+        }
+
+
     save_churn_model(model_data, "models/churn_model.joblib")
     app.state.model_data = model_data
+    app.state.history.append(model_config)
 
     return metrics
 
@@ -335,3 +346,26 @@ def get_features():
             res[key] = [value['type']]
 
     return res  
+
+
+@app.get('/model/metrics')
+def get_lastmodel_metrics(show_last_5: bool = False, model_type: Literal["logreg", "random_forest"] | None = None):
+    models = app.state.history
+
+    if model_type is not None:
+        models = [model for model in models if model["model_type"] == model_type]
+
+    if not models:
+        raise HTTPException(status_code=404, detail="No training history")
+    
+    if show_last_5:
+        data = models[-5:]
+    else:
+        data = models[-1:]
+
+    result = [item['metrics'] for item in data]
+    
+    return result
+
+
+
