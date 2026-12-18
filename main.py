@@ -1,5 +1,6 @@
 from fastapi import FastAPI
-from schemas import FeatureVectorChurn, PredictionResponseChurn, TrainingConfigChurn
+from schemas import FeatureVectorChurn, PredictionResponseChurn, TrainingConfigChurn, ErrorResponse
+from service_exceptions import ModelPredictionError, DataPreparationError
 
 from dataset import load_dataset
 from preprocessing import prepare_data, split_data
@@ -12,22 +13,100 @@ from models.model_storage import save_churn_model, load_churn_model
 from datetime import datetime
 
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
 import numpy as np
 
+from fastapi.responses import JSONResponse
+from fastapi import Request
+
+from fastapi.exceptions import RequestValidationError
 
 
 app = FastAPI()
 
+
+@app.exception_handler(HTTPException)
+def http_exception_handler(request: Request, exc: HTTPException):
+    error = ErrorResponse(
+        code=exc.status_code,
+        message="HTTP error",
+        details=exc.detail
+        )
+
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error.model_dump()
+        )
+
+
+@app.exception_handler(RequestValidationError)
+def request_exception_handler(request: Request, exc: RequestValidationError):
+    error = ErrorResponse(
+        code=422,
+        message="Validation error",
+        details=exc.errors()
+        )
+
+    return JSONResponse(
+        status_code=422,
+        content=error.model_dump()
+        )
+
+
+@app.exception_handler(ModelPredictionError)
+def prediction_exception_handler(request: Request, exc: ModelPredictionError):
+    error = ErrorResponse(
+        code=500,
+        message=str(exc),
+        details=None
+        )
+
+    return JSONResponse(
+        status_code=500,
+        content=error.model_dump()
+        )
+
+
+@app.exception_handler(DataPreparationError)
+def preparation_exception_hander(request: Request, exc: DataPreparationError):
+    error = ErrorResponse(
+        code=500,
+        message=str(exc),
+        details=None
+        )
+
+    return JSONResponse(
+        status_code=500,
+        content=error.model_dump()
+        )
+
+
 app.state.model_data = load_churn_model("models/churn_model.joblib")
 
-try:
-    df = load_dataset("data/churn_dataset (2).csv")
-    X, y = prepare_data(df)
-    X_train, X_test, y_train, y_test = split_data(X, y)
+def get_dataset():
+    try:
+        df = load_dataset("data/churn_dataset (2).csv")
 
-except FileNotFoundError:
-    raise HTTPException(status_code=500, detail="Dataset not found")
+    except FileNotFoundError:
+        raise HTTPException(status_code=500, detail="Dataset not found")
+
+    except pd.errors.EmptyDataError:
+        raise HTTPException(status_code=422, detail="Dataset is empty")
+
+    if df.empty:
+        raise HTTPException(status_code=422, detail="Dataset is empty")
+
+    return df
+
+
+def get_data_split():
+    df = get_dataset()
+
+    try:
+        X, y = prepare_data(df)
+        X_train, X_test, y_train, y_test = split_data(X, y)
+        return X_train, X_test, y_train, y_test
+    except (ValueError, KeyError):
+        raise DataPreparationError("Error preparing data")
 
 
 @app.get("/")
@@ -35,7 +114,57 @@ def first_task():
     return {"message": "ml churn service is running"}
 
 
-@app.post("/predict", response_model=PredictionResponseChurn | list[PredictionResponseChurn])
+@app.post(
+    "/predict",
+    response_model=PredictionResponseChurn | list[PredictionResponseChurn],
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "Validation error",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": 422,
+                        "message": "Validation error",
+                        "details": [
+                            {
+                                "type": "float_parsing",
+                                "loc": ["body", "monthly_fee"],
+                                "msg": "Input should be a valid number"
+                            }
+                        ]
+                    }
+                }
+            }
+        },
+        503: {
+            "model": ErrorResponse,
+            "description": "Model not loaded",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": 503,
+                        "message": "HTTP error",
+                        "details": "Model not loaded"
+                    }
+                }
+            }
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Prediction failed",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": 500,
+                        "message": "Prediction failed",
+                        "details": None
+                    }
+                }
+            }
+        }
+    }
+)
 def predict(data: FeatureVectorChurn | list[FeatureVectorChurn]):
     model_data = app.state.model_data
 
@@ -55,8 +184,12 @@ def predict(data: FeatureVectorChurn | list[FeatureVectorChurn]):
 
     df = df[model.feature_names_in_.tolist()]
 
-    prediction = model.predict(df)
-    probabilities = model.predict_proba(df)
+    try:
+        prediction = model.predict(df)
+        probabilities = model.predict_proba(df)
+
+    except ValueError:
+        raise ModelPredictionError("Prediction failed")
 
     res = []
 
@@ -75,11 +208,14 @@ def predict(data: FeatureVectorChurn | list[FeatureVectorChurn]):
 
 @app.get("/dataset/preview")
 def get_n_rows(n: int = 5):
+    df = get_dataset()
     return df.head(n).to_dict(orient='records')
 
 
 @app.get("/dataset/info")
 def get_info():
+    df = get_dataset()
+
     data = {
         'row_count': df.shape[0],
         'column_count': df.shape[1],
@@ -92,6 +228,8 @@ def get_info():
 
 @app.get("/dataset/split-info")
 def get_split_info():
+    X_train, X_test, y_train, y_test = get_data_split()
+    
     data = {
         'train_size': X_train.shape[0],
         'test_size': X_test.shape[0],
@@ -102,8 +240,40 @@ def get_split_info():
     return data
 
 
-@app.post("/model/train")
+@app.post(
+    "/model/train",
+    responses={
+        422: {
+            "model": ErrorResponse,
+            "description": "Validation error or empty dataset",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": 422,
+                        "message": "HTTP error",
+                        "details": "Dataset is empty"
+                    }
+                }
+            }
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Dataset or data preparation error",
+            "content": {
+                "application/json": {
+                    "example": {
+                        "code": 500,
+                        "message": "Error preparing data",
+                        "details": None
+                    }
+                }
+            }
+        }
+    }
+)
 def train_model(config: TrainingConfigChurn):
+    X_train, X_test, y_train, y_test = get_data_split()
+
     if X_train is None or y_train is None or X_train.empty or y_train.empty:
         raise HTTPException(status_code=400, detail="Training data not available.")
 

@@ -25,7 +25,8 @@ class FeatureVectorChurn(BaseModel):
                 'payment_method': 'Credit Card',
                 'autopay_enabled': 1
             }
-        }
+        },
+        'extra': 'forbid'
     }
 
 
@@ -49,4 +50,10 @@ class PredictionResponseChurn(BaseModel):
 class TrainingConfigChurn(BaseModel):
     model_type: Literal['logreg', 'random_forest']
     hyperparameters: dict[str, Any]
+
+
+class ErrorResponse(BaseModel):
+    code: int
+    message: str
+    details: str | list[dict[str, Any]] | None
     
