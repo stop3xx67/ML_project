@@ -1,13 +1,12 @@
 import pandas as pd
-from preprocessing import prepare_data, split_data
+
+from ml.preprocessing import prepare_data, split_data
 
 
 def test_prepare_data():
-    df = pd.DataFrame({
-        "monthly_fee": [50, 100],
-        "usage_hours": [120, 30],
-        "churn": [0, 1]
-    })
+    df = pd.DataFrame(
+        {"monthly_fee": [50, 100], "usage_hours": [120, 30], "churn": [0, 1]}
+    )
 
     X, y = prepare_data(df)
 
@@ -19,11 +18,13 @@ def test_prepare_data():
 
 
 def test_split_data():
-    df = pd.DataFrame({
-        "monthly_fee": list(range(20)),
-        "usage_hours": list(range(20, 40)),
-        "churn": [0, 1] * 10
-    })
+    df = pd.DataFrame(
+        {
+            "monthly_fee": list(range(20)),
+            "usage_hours": list(range(20, 40)),
+            "churn": [0, 1] * 10,
+        }
+    )
 
     X, y = prepare_data(df)
 

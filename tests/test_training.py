@@ -1,16 +1,15 @@
-from preprocessing import prepare_data, split_data
-from training import train_churn_model
-from schemas import TrainingConfigChurn
+from ml.preprocessing import prepare_data, split_data
+from ml.training import train_churn_model
+from schemas.churn import TrainingConfigChurn
 
 
 def test_train_churn_model(sample_dataset):
     X, y = prepare_data(sample_dataset)
 
-    X_train, X_test, y_train, y_test = split_data(X, y)
+    X_train, X_test, y_train, _ = split_data(X, y)
 
     config = TrainingConfigChurn(
-        model_type="logreg",
-        hyperparameters={"max_iter": 1000}
+        model_type="logreg", hyperparameters={"max_iter": 1000}
     )
 
     model = train_churn_model(X_train, y_train, config)

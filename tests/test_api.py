@@ -1,6 +1,7 @@
-from fastapi.testclient import TestClient
-from main import app
 import pytest
+from fastapi.testclient import TestClient
+
+from main import app
 
 
 @pytest.fixture
@@ -8,10 +9,7 @@ def client(sample_dataset, tmp_path, monkeypatch):
     (tmp_path / "data").mkdir()
     (tmp_path / "models").mkdir()
 
-    sample_dataset.to_csv(
-        tmp_path / "data/churn_dataset (2).csv",
-        index=False
-    )
+    sample_dataset.to_csv(tmp_path / "data/churn_dataset (2).csv", index=False)
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(app.state, "model_data", None, raising=False)
@@ -28,10 +26,7 @@ def test_data_preview(client):
 
 
 def test_model_train(client, sample_dataset):
-    config = {
-        "model_type": "logreg",
-        "hyperparameters": {"max_iter": 1000}
-    }
+    config = {"model_type": "logreg", "hyperparameters": {"max_iter": 1000}}
 
     response = client.post("/model/train", json=config)
 
@@ -52,7 +47,6 @@ def test_model_train(client, sample_dataset):
     assert status["model_type"] == "logreg"
     assert status["hyperparameters"] == config["hyperparameters"]
     assert status["metrics"] == metrics
-
 
     data = sample_dataset.drop(columns="churn").iloc[0].to_dict()
 

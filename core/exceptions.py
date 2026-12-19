@@ -4,4 +4,3 @@ class ModelPredictionError(Exception):
 
 class DataPreparationError(Exception):
     pass
-

@@ -1,7 +1,6 @@
 import joblib
 
 
-
 def save_churn_model(model, model_path):
     joblib.dump(model, model_path)
 
